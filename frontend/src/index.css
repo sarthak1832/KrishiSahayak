@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom global styles */
+body {
+  font-family: 'Noto Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
+  @apply bg-gray-50 text-gray-900;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { @apply bg-gray-100; }
+::-webkit-scrollbar-thumb { @apply bg-krishi-500 rounded-full; }
+
+/* Chat bubble animation */
+@keyframes bounce-in {
+  0% { transform: scale(0.8); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.chat-bubble { animation: bounce-in 0.3s ease-out; }
+
+/* Typing cursor */
+@keyframes blink { 50% { opacity: 0; } }
+.typing-cursor::after {
+  content: '|';
+  @apply text-krishi-600;
+  animation: blink 1s infinite;
+}

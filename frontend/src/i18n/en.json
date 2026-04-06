@@ -1,0 +1,82 @@
+{
+  "nav": {
+    "home": "Home",
+    "predict": "Crop Prediction",
+    "chatbot": "AI Assistant",
+    "dashboard": "Dashboard",
+    "login": "Login",
+    "logout": "Logout",
+    "register": "Register"
+  },
+  "home": {
+    "hero_title": "Smart Farming for Maharashtra",
+    "hero_subtitle": "AI-powered crop recommendations based on your soil and climate data",
+    "hero_cta": "Get Crop Recommendation",
+    "features_title": "Why KrishiSahayak?",
+    "feature1_title": "AI-Powered Predictions",
+    "feature1_desc": "XGBoost model trained on 50,000+ Maharashtra records",
+    "feature2_title": "Multilingual Support",
+    "feature2_desc": "Available in English, Hindi, and Marathi",
+    "feature3_title": "District-Specific",
+    "feature3_desc": "Recommendations tailored for all 36 Maharashtra districts",
+    "feature4_title": "AI Chatbot",
+    "feature4_desc": "Ask farming questions in your language"
+  },
+  "predict": {
+    "title": "Crop Recommendation",
+    "subtitle": "Enter your soil and weather data to get the best crop suggestions",
+    "soil_section": "Soil Nutrients",
+    "climate_section": "Climate Data",
+    "nitrogen": "Nitrogen (N) kg/ha",
+    "phosphorus": "Phosphorus (P) kg/ha",
+    "potassium": "Potassium (K) kg/ha",
+    "ph": "Soil pH",
+    "temperature": "Temperature (°C)",
+    "humidity": "Humidity (%)",
+    "rainfall": "Annual Rainfall (mm)",
+    "district": "Select District",
+    "submit": "Get Recommendations",
+    "loading": "Analyzing...",
+    "results_title": "Recommended Crops",
+    "confidence": "Confidence",
+    "season": "Season",
+    "duration": "Duration",
+    "water_need": "Water Need",
+    "price": "Market Price",
+    "upload_soil": "Upload Soil Report",
+    "upload_hint": "Upload soil health card image to auto-fill values"
+  },
+  "chatbot": {
+    "title": "KrishiSahayak AI Assistant",
+    "subtitle": "Ask me anything about farming in Maharashtra",
+    "placeholder": "Type your question...",
+    "send": "Send",
+    "voice_start": "Start Voice Input",
+    "voice_stop": "Stop Recording",
+    "thinking": "Thinking...",
+    "error": "Error connecting to chatbot. Please try again."
+  },
+  "dashboard": {
+    "title": "My Dashboard",
+    "history": "Prediction History",
+    "no_history": "No predictions yet. Get your first recommendation!",
+    "date": "Date",
+    "district": "District",
+    "top_crop": "Top Crop",
+    "confidence": "Confidence"
+  },
+  "auth": {
+    "login_title": "Login to KrishiSahayak",
+    "register_title": "Join KrishiSahayak",
+    "email": "Email",
+    "password": "Password",
+    "name": "Full Name",
+    "phone": "Phone Number",
+    "district": "Your District",
+    "language": "Preferred Language",
+    "login_btn": "Login",
+    "register_btn": "Register",
+    "no_account": "Don't have an account?",
+    "have_account": "Already have an account?"
+  }
+}

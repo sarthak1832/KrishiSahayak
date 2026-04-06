@@ -1,0 +1,45 @@
+# ── Java / Maven ──
+backend/target/
+*.class
+*.jar
+*.war
+*.ear
+
+# ── Node.js ──
+frontend/node_modules/
+frontend/dist/
+
+# ── Python ──
+ml-service/venv/
+ml-service/__pycache__/
+ml-service/**/__pycache__/
+*.pyc
+*.pyo
+
+# ── ML Models (regenerated via training) ──
+ml-service/saved_models/*.pkl
+ml-service/saved_models/metadata.json
+
+# ── Logs ──
+logs/
+*.log
+
+# ── Environment ──
+.env
+.env.local
+.env.production
+
+# ── OS files ──
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE ──
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+
+# ── PID files ──
+.pids
