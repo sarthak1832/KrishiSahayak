@@ -10,7 +10,7 @@
  * 3. Recognized text is passed to parent component
  */
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Mic, MicOff, Loader } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -19,6 +19,12 @@ export default function VoiceInput({ onTranscript, language = 'en' }) {
   const [isListening, setIsListening] = useState(false)
   const [isSupported, setIsSupported] = useState(false)
   const recognitionRef = useRef(null)
+  const onTranscriptRef = useRef(onTranscript)
+
+  // Keep ref in sync so the recognition callback always uses the latest handler
+  useEffect(() => {
+    onTranscriptRef.current = onTranscript
+  }, [onTranscript])
 
   // Language codes for SpeechRecognition API
   const langCodes = { en: 'en-IN', hi: 'hi-IN', mr: 'mr-IN' }
@@ -36,7 +42,7 @@ export default function VoiceInput({ onTranscript, language = 'en' }) {
 
       recognition.onresult = (event) => {
         const transcript = event.results[0][0].transcript
-        onTranscript(transcript)
+        onTranscriptRef.current(transcript)
         setIsListening(false)
       }
 

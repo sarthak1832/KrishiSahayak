@@ -3,7 +3,7 @@
  * Shows crop name, confidence bar, season, and details
  */
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronUp, Droplets, Clock, TrendingUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, Droplets, Clock, TrendingUp, Sprout } from 'lucide-react'
 import { useState } from 'react'
 
 export default function CropCard({ crop, rank }) {
@@ -97,6 +97,46 @@ export default function CropCard({ crop, rank }) {
                   </span>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Seed Varieties */}
+          {crop.varieties && crop.varieties.length > 0 && (
+            <div className="bg-white rounded-lg p-3 shadow-sm">
+              <p className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1">
+                <Sprout className="w-4 h-4 text-krishi-600" /> {t('predict.varieties_title')}
+              </p>
+              <div className="grid grid-cols-1 gap-1.5">
+                {crop.varieties.map((v, i) => (
+                  <div key={i} className="flex items-center justify-between bg-krishi-50 rounded-lg px-3 py-1.5">
+                    <span className="text-xs font-medium text-gray-800">{v.name}</span>
+                    <span className="text-xs text-krishi-700 bg-krishi-100 px-2 py-0.5 rounded-full">{v.type}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* SHAP Feature Explanations */}
+          {crop.shap_explanation?.length > 0 && (
+            <div className="bg-white rounded-lg p-3 shadow-sm">
+              <p className="text-sm font-semibold text-gray-700 mb-2">{t('predict.shap_title')}</p>
+              <div className="space-y-1.5">
+                {crop.shap_explanation.slice(0, 5).map((s, i) => {
+                  const maxImportance = crop.shap_explanation[0]?.importance || 1
+                  const pct = Math.min((s.importance / maxImportance) * 100, 100)
+                  return (
+                    <div key={i} className="flex items-center gap-2">
+                      <span className="text-xs text-gray-600 w-28 truncate">{s.feature}</span>
+                      <div className="flex-1 bg-gray-100 rounded-full h-2">
+                        <div className="h-2 rounded-full bg-purple-500 transition-all" style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="text-xs text-gray-500 w-10 text-right">{s.importance.toFixed(2)}</span>
+                    </div>
+                  )
+                })}
+              </div>
+              <p className="text-xs text-gray-400 mt-1">{t('predict.shap_hint')}</p>
             </div>
           )}
 

@@ -9,19 +9,21 @@ echo "🛑 Stopping KrishiSahayak..."
 if [ -f "$PID_FILE" ]; then
   while read pid; do
     if kill -0 "$pid" 2>/dev/null; then
-      kill "$pid"
+      kill "$pid" 2>/dev/null
       echo "   Stopped PID: $pid"
     fi
   done < "$PID_FILE"
   rm "$PID_FILE"
 fi
 
+sleep 1
+
 # ── Force kill any remaining processes on our ports ──────────────
 for port in 8000 8080 5173; do
-  pid=$(lsof -ti tcp:$port 2>/dev/null)
-  if [ -n "$pid" ]; then
-    kill -9 $pid 2>/dev/null
-    echo "   Force stopped port $port (PID: $pid)"
+  PIDS=$(lsof -ti tcp:$port 2>/dev/null)
+  if [ -n "$PIDS" ]; then
+    echo "$PIDS" | xargs kill -9 2>/dev/null
+    echo "   Force stopped port $port"
   fi
 done
 

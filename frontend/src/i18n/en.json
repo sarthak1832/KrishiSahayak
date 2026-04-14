@@ -44,7 +44,21 @@
     "water_need": "Water Need",
     "price": "Market Price",
     "upload_soil": "Upload Soil Report",
-    "upload_hint": "Upload soil health card image to auto-fill values"
+    "upload_hint": "Upload soil health card image to auto-fill values",
+    "detect_location": "Detect Location",
+    "fetching_weather": "Fetching weather...",
+    "weather_filled": "Weather auto-filled for",
+    "location_unsupported": "Geolocation is not supported by your browser",
+    "location_denied": "Location access denied. Please select district manually.",
+    "error_generic": "Something went wrong. Please try again.",
+    "empty_state": "Your crop recommendations will appear here",
+    "empty_hint": "Fill in soil and climate data to get started",
+    "varieties_title": "Recommended Seed Varieties",
+    "growth_stages": "Growth Stages",
+    "image_upload": "Upload Image",
+    "image_upload_hint": "Upload a crop/soil image for AI analysis",
+    "shap_title": "Why this crop? (AI Explanation)",
+    "shap_hint": "SHAP analysis shows which factors influenced this recommendation"
   },
   "chatbot": {
     "title": "KrishiSahayak AI Assistant",
@@ -54,7 +68,8 @@
     "voice_start": "Start Voice Input",
     "voice_stop": "Stop Recording",
     "thinking": "Thinking...",
-    "error": "Error connecting to chatbot. Please try again."
+    "error": "Error connecting to chatbot. Please try again.",
+    "image_prompt": "Ask about this image (optional)..."
   },
   "dashboard": {
     "title": "My Dashboard",

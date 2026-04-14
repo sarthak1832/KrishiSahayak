@@ -1,7 +1,7 @@
 /**
  * Chatbot Page
  * ============
- * Full-featured AI chatbot powered by Gemini 1.5 Flash.
+ * Full-featured AI chatbot powered by Gemini 2.5 Flash.
  *
  * Features:
  * - Real-time streaming responses (text appears as it's generated)
@@ -13,7 +13,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Send, Bot, User, Sprout } from 'lucide-react'
+import { Send, Bot, User, Sprout, ImagePlus, X, Loader } from 'lucide-react'
 import VoiceInput from '../components/VoiceInput'
 import { chatApi } from '../utils/api'
 import { useAuth } from '../context/AuthContext'
@@ -25,7 +25,10 @@ export default function Chatbot() {
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [suggestions, setSuggestions] = useState([])
+  const [imageFile, setImageFile] = useState(null)
+  const [imagePreview, setImagePreview] = useState(null)
   const messagesEndRef = useRef(null)
+  const imageInputRef = useRef(null)
 
   // Scroll to bottom on new message
   const scrollToBottom = () => {
@@ -38,32 +41,69 @@ export default function Chatbot() {
     chatApi.getSuggestions(i18n.language, user?.district)
       .then(res => setSuggestions(res.data.suggestions))
       .catch(() => {})
-  }, [i18n.language])
+  }, [i18n.language, user?.district])
+
+  const handleImageSelect = (e) => {
+    const file = e.target.files[0]
+    if (!file) return
+    setImageFile(file)
+    const reader = new FileReader()
+    reader.onload = (ev) => setImagePreview(ev.target.result)
+    reader.readAsDataURL(file)
+  }
+
+  const clearImage = () => {
+    setImageFile(null)
+    setImagePreview(null)
+    if (imageInputRef.current) imageInputRef.current.value = ''
+  }
 
   const sendMessage = async (text) => {
-    if (!text.trim() || isLoading) return
+    if ((!text.trim() && !imageFile) || isLoading) return
 
-    const userMessage = { role: 'user', content: text }
-    const updatedHistory = [...messages, userMessage]
-
-    // Add user message to chat
-    setMessages(updatedHistory)
+    const userMessage = { role: 'user', content: text, image: imagePreview }
+    setMessages(prev => [...prev, userMessage])
     setInput('')
     setIsLoading(true)
 
-    // Add empty assistant message that we'll fill via streaming
     const assistantMessageId = Date.now()
     setMessages(prev => [...prev, { role: 'assistant', content: '', id: assistantMessageId, streaming: true }])
 
-    // Stream response from Gemini API
+    // If image is attached, use image endpoint (non-streaming)
+    if (imageFile) {
+      const currentImage = imageFile
+      clearImage()
+      try {
+        const res = await chatApi.sendImage(currentImage, text, i18n.language, user?.district)
+        setMessages(prev => prev.map(m =>
+          m.id === assistantMessageId
+            ? { ...m, content: res.data.response, streaming: false }
+            : m
+        ))
+      } catch (err) {
+        const detail = err.response?.data?.detail || err.message
+        const isRateLimit = err.response?.status === 429 || /rate.limit|quota|429/i.test(detail)
+        const errorMsg = isRateLimit
+          ? '⏳ API rate limit reached. Please wait 1-2 minutes and try again.'
+          : `❌ ${detail}`
+        setMessages(prev => prev.map(m =>
+          m.id === assistantMessageId
+            ? { ...m, content: errorMsg, streaming: false }
+            : m
+        ))
+      }
+      setIsLoading(false)
+      return
+    }
+
+    // Stream text response
     await chatApi.streamMessage(
       {
         message: text,
-        history: messages.map(m => ({ role: m.role, content: m.content })),
+        history: messages.filter(m => !m.image).map(m => ({ role: m.role, content: m.content })),
         language: i18n.language,
         district: user?.district,
       },
-      // onChunk: append each text piece
       (chunk) => {
         setMessages(prev => prev.map(m =>
           m.id === assistantMessageId
@@ -71,18 +111,20 @@ export default function Chatbot() {
             : m
         ))
       },
-      // onDone: mark streaming complete
       () => {
         setMessages(prev => prev.map(m =>
           m.id === assistantMessageId ? { ...m, streaming: false } : m
         ))
         setIsLoading(false)
       },
-      // onError
       (error) => {
+        const isRateLimit = /rate.limit|quota|429|wait.*minute/i.test(error)
+        const errorMsg = isRateLimit
+          ? '⏳ API rate limit reached. Please wait 1-2 minutes and try again.'
+          : `❌ ${error}`
         setMessages(prev => prev.map(m =>
           m.id === assistantMessageId
-            ? { ...m, content: `❌ ${error}`, streaming: false }
+            ? { ...m, content: errorMsg, streaming: false }
             : m
         ))
         setIsLoading(false)
@@ -104,7 +146,7 @@ export default function Chatbot() {
           {t('chatbot.title')}
         </h1>
         <p className="text-gray-600 mt-1">{t('chatbot.subtitle')}</p>
-        <p className="text-xs text-krishi-600 mt-1">Powered by Gemini 1.5 Flash AI</p>
+        <p className="text-xs text-krishi-600 mt-1">Powered by Gemini 2.5 Flash AI</p>
       </div>
 
       {/* Chat Window */}
@@ -161,7 +203,9 @@ export default function Chatbot() {
                   ? 'bg-krishi-600 text-white rounded-tr-none'
                   : 'bg-gray-100 text-gray-800 rounded-tl-none'
               }`}>
-                {/* Render message with line breaks */}
+                {msg.image && (
+                  <img src={msg.image} alt="Uploaded" className="max-h-40 rounded-lg mb-2" />
+                )}
                 <span className={msg.streaming ? 'typing-cursor' : ''}>
                   {msg.content || (msg.streaming ? '' : '...')}
                 </span>
@@ -174,29 +218,56 @@ export default function Chatbot() {
 
         {/* Input area */}
         <div className="border-t p-4">
+          {/* Image preview */}
+          {imagePreview && (
+            <div className="flex items-center gap-2 mb-2 bg-gray-50 rounded-lg p-2">
+              <img src={imagePreview} alt="Upload preview" className="h-16 rounded" />
+              <span className="text-xs text-gray-500 flex-1">{t('predict.image_upload_hint')}</span>
+              <button type="button" onClick={clearImage} className="text-gray-400 hover:text-red-500">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="flex gap-2">
             <VoiceInput
               onTranscript={(text) => setInput(text)}
               language={i18n.language}
             />
+            {/* Image upload button */}
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleImageSelect}
+            />
+            <button
+              type="button"
+              onClick={() => imageInputRef.current?.click()}
+              disabled={isLoading}
+              className="text-gray-500 hover:text-krishi-600 px-2 py-2 rounded-xl border border-gray-300 hover:border-krishi-400 transition disabled:opacity-50"
+              title={t('predict.image_upload')}
+            >
+              <ImagePlus className="w-4 h-4" />
+            </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={t('chatbot.placeholder')}
+              placeholder={imageFile ? t('chatbot.image_prompt') : t('chatbot.placeholder')}
               disabled={isLoading}
               className="flex-1 border border-gray-300 rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-krishi-500 text-sm"
             />
             <button
               type="submit"
-              disabled={isLoading || !input.trim()}
+              disabled={isLoading || (!input.trim() && !imageFile)}
               className="bg-krishi-600 text-white px-4 py-2 rounded-xl hover:bg-krishi-700 disabled:opacity-50 transition"
             >
-              <Send className="w-4 h-4" />
+              {isLoading ? <Loader className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             </button>
           </form>
 
-          {/* Language hint */}
           <p className="text-xs text-gray-400 text-center mt-2">
             💬 Type in English, हिंदी, or मराठी — AI responds in your language
           </p>

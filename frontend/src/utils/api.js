@@ -1,7 +1,5 @@
 /**
  * KrishiSahayak API Utilities
- * =============================
- * Axios configuration for calling backend and ML service APIs.
  */
 
 import axios from 'axios';
@@ -18,16 +16,14 @@ export const mlApi = axios.create({
   timeout: 30000,
 });
 
-// ── Interceptor: Attach JWT token to every request ──────────────
+// ── Interceptor: Attach JWT token ────────────────────────────────
 backendApi.interceptors.request.use((config) => {
   const token = localStorage.getItem('krishi_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
-// ── Interceptor: Handle 401 (token expired) ──────────────────────
+// ── Interceptor: Handle 401 ──────────────────────────────────────
 backendApi.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -48,43 +44,39 @@ export const authApi = {
 
 // ── Prediction APIs ──────────────────────────────────────────────
 export const predictionApi = {
-  // Get crop recommendation (goes through backend → ML service)
   predict: (data) => backendApi.post('/api/predict', data),
-
-  // Get user's prediction history
   getHistory: () => backendApi.get('/api/predictions/history'),
-
-  // Get list of Maharashtra districts
   getDistricts: () => mlApi.get('/api/districts'),
-
-  // Upload soil report image for OCR
+  getWeather: (district) => mlApi.get(`/api/weather?district=${encodeURIComponent(district)}`),
   extractSoilData: (file) => {
     const formData = new FormData();
     formData.append('file', file);
     return mlApi.post('/api/ocr/extract-soil', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
     });
   },
 };
 
 // ── Chat APIs ─────────────────────────────────────────────────────
 export const chatApi = {
-  // Non-streaming chat
   sendMessage: (data) => mlApi.post('/api/chat', data),
 
-  // Get starter suggestions
   getSuggestions: (language, district) =>
     mlApi.get(`/api/chat/suggestions?language=${language}${district ? `&district=${district}` : ''}`),
 
-  /**
-   * Streaming chat with Gemini API.
-   *
-   * Returns a ReadableStream. The caller reads chunks and updates UI.
-   *
-   * @param {object} data - { message, history, language, district }
-   * @param {function} onChunk - Called with each text chunk
-   * @param {function} onDone - Called when stream ends
-   */
+  sendImage: (file, message, language, district) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('message', message || 'Analyze this image and provide agricultural advice.');
+    formData.append('language', language || 'en');
+    if (district) formData.append('district', district);
+    return mlApi.post('/api/chat/image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    });
+  },
+
   streamMessage: async (data, onChunk, onDone, onError) => {
     try {
       const mlUrl = import.meta.env.VITE_ML_SERVICE_URL || 'http://localhost:8000';
@@ -94,45 +86,34 @@ export const chatApi = {
         body: JSON.stringify(data),
       });
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
+      let buffer = '';
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value);
-        const lines = chunk.split('\n');
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
 
         for (const line of lines) {
           if (line.startsWith('data: ')) {
             try {
               const parsed = JSON.parse(line.slice(6));
-              if (parsed.error) {
-                onError?.(parsed.error);
-                return;
-              }
-              if (parsed.done) {
-                onDone?.();
-                return;
-              }
-              if (parsed.text) {
-                onChunk(parsed.text);
-              }
-            } catch (e) {
-              // Skip malformed chunks
-            }
+              if (parsed.error) { onError?.(parsed.error); return; }
+              if (parsed.done) { onDone?.(); return; }
+              if (parsed.text) onChunk(parsed.text);
+            } catch { /* skip malformed */ }
           }
         }
       }
-
       onDone?.();
     } catch (error) {
-      onError?.(error.message);
+      onError?.(error.message || 'Connection failed. Is the ML service running?');
     }
   }
 };

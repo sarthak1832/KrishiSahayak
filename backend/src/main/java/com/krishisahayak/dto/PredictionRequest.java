@@ -7,13 +7,13 @@ import lombok.Data;
 
 @Data
 public class PredictionRequest {
-    @DecimalMin("0") @DecimalMax("300")
+    @DecimalMin("0") @DecimalMax("500")
     private Double N;
 
     @DecimalMin("0") @DecimalMax("200")
     private Double P;
 
-    @DecimalMin("0") @DecimalMax("300")
+    @DecimalMin("0") @DecimalMax("800")
     private Double K;
 
     @DecimalMin("3.0") @DecimalMax("10.0")

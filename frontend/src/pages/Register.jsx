@@ -12,6 +12,16 @@ const DISTRICTS = [
   "Satara","Sindhudurg","Solapur","Thane","Wardha","Washim","Yavatmal"
 ]
 
+// ── Defined OUTSIDE component so React doesn't remount on every render ──
+const Field = ({ name, label, type = 'text', required = false, value, onChange }) => (
+  <div>
+    <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+    <input type={type} value={value} onChange={onChange}
+      required={required}
+      className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-krishi-500 focus:outline-none text-sm" />
+  </div>
+)
+
 export default function Register() {
   const { t } = useTranslation()
   const { register } = useAuth()
@@ -21,6 +31,10 @@ export default function Register() {
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  const handleChange = (e) => {
+    setForm(p => ({ ...p, [e.target.name]: e.target.value }))
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -36,15 +50,6 @@ export default function Register() {
     }
   }
 
-  const Field = ({ name, label, type = 'text', required = false }) => (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
-      <input type={type} value={form[name]} onChange={e => setForm(p => ({ ...p, [name]: e.target.value }))}
-        required={required}
-        className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-krishi-500 focus:outline-none text-sm" />
-    </div>
-  )
-
   return (
     <div className="min-h-screen bg-krishi-50 flex items-center justify-center px-4 py-8">
       <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
@@ -54,10 +59,10 @@ export default function Register() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <Field name="name" label={t('auth.name')} required />
-          <Field name="email" label={t('auth.email')} type="email" required />
-          <Field name="password" label={t('auth.password')} type="password" required />
-          <Field name="phone" label={t('auth.phone')} />
+          <Field name="name" label={t('auth.name')} required value={form.name} onChange={handleChange} />
+          <Field name="email" label={t('auth.email')} type="email" required value={form.email} onChange={handleChange} />
+          <Field name="password" label={t('auth.password')} type="password" required value={form.password} onChange={handleChange} />
+          <Field name="phone" label={t('auth.phone')} value={form.phone} onChange={handleChange} />
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('auth.district')}</label>

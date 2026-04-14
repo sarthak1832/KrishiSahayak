@@ -1,6 +1,6 @@
 """
-KrishiSahayak - Model Loader
-Loads trained model and provides prediction interface.
+KrishiSahayak - Model Loader with SHAP Explainability
+Loads trained model and provides prediction interface with feature explanations.
 Designed as a singleton so the model loads once at startup.
 """
 
@@ -9,10 +9,16 @@ import json
 import numpy as np
 import pandas as pd
 from pathlib import Path
-from typing import List, Dict, Tuple
+from typing import List, Dict
 import logging
 
 logger = logging.getLogger(__name__)
+
+try:
+    import shap
+    SHAP_AVAILABLE = True
+except ImportError:
+    SHAP_AVAILABLE = False
 
 # ── Crop metadata (images, growing info, etc.) ──────────────────
 CROP_INFO: Dict[str, Dict] = {
@@ -171,10 +177,8 @@ CROP_INFO: Dict[str, Dict] = {
 
 class CropPredictor:
     """
-    Singleton model loader and predictor.
-
-    Loads model files once at application startup,
-    then serves predictions for each API request.
+    Singleton model loader and predictor with SHAP explainability.
+    Loads model files once at application startup.
     """
 
     _instance = None
@@ -195,10 +199,10 @@ class CropPredictor:
         """Load all saved model files."""
         model_dir = Path("saved_models")
 
-        # For development/testing, create dummy models if not trained yet
         if not (model_dir / "model.pkl").exists():
-            logger.warning("⚠️  No trained model found. Using demo mode.")
+            logger.warning("No trained model found. Using demo mode.")
             self._demo_mode = True
+            self._shap_explainer = None
             return
 
         self._demo_mode = False
@@ -220,27 +224,104 @@ class CropPredictor:
                 self.metadata = json.load(f)
 
             self.feature_cols = self.metadata["feature_columns"]
-            logger.info(f"✅ Model loaded: {self.metadata['model_name']} ({self.metadata['accuracy_pct']} accuracy)")
+            logger.info(f"Model loaded: {self.metadata['model_name']} ({self.metadata['accuracy_pct']} accuracy)")
+
+            # Load SHAP analysis if available
+            self._shap_data = None
+            shap_path = model_dir / "shap_analysis.json"
+            if shap_path.exists():
+                with open(shap_path, "r") as f:
+                    self._shap_data = json.load(f)
+                logger.info("SHAP analysis data loaded")
+
+            # Initialize SHAP explainer for real-time explanations
+            self._shap_explainer = None
+            if SHAP_AVAILABLE:
+                try:
+                    self._shap_explainer = shap.TreeExplainer(self.model)
+                    logger.info("SHAP TreeExplainer initialized for real-time explanations")
+                except Exception as e:
+                    logger.warning(f"Could not initialize SHAP explainer: {e}")
 
         except Exception as e:
-            logger.error(f"❌ Error loading model: {e}")
+            logger.error(f"Error loading model: {e}")
             self._demo_mode = True
+            self._shap_explainer = None
 
     def _engineer_features(self, N, P, K, pH, temperature, humidity, rainfall, district_encoded):
-        """Apply same feature engineering as training."""
+        """Apply same feature engineering as training (conference paper v2)."""
         NPK_total = N + P + K
         NP_ratio = N / (P + 1)
         NK_ratio = N / (K + 1)
         PK_ratio = P / (K + 1)
         temp_humidity = temperature * humidity / 100
         rainfall_per_degree = rainfall / (temperature + 1)
+        N_squared = N ** 2
+        pH_deviation = abs(pH - 6.5)
+        moisture_index = rainfall * humidity / 1000
+        nutrient_balance = abs(N - P) + abs(P - K)
 
         return [
             N, P, K, pH, temperature, humidity, rainfall,
             district_encoded,
             NPK_total, NP_ratio, NK_ratio, PK_ratio,
-            temp_humidity, rainfall_per_degree
+            temp_humidity, rainfall_per_degree,
+            N_squared, pH_deviation, moisture_index, nutrient_balance
         ]
+
+    def _get_shap_explanation(self, features_df) -> List[Dict]:
+        """Get SHAP-based feature contributions for a prediction."""
+        if self._shap_explainer is None:
+            return []
+
+        try:
+            shap_values = self._shap_explainer.shap_values(features_df)
+
+            # For the predicted class, get feature contributions
+            if isinstance(shap_values, list):
+                # Multi-class: average absolute across classes
+                mean_abs = np.mean([np.abs(sv[0]) for sv in shap_values], axis=0)
+            else:
+                mean_abs = np.abs(shap_values[0])
+                if mean_abs.ndim > 1:
+                    mean_abs = mean_abs.mean(axis=1)
+
+            # Map to readable feature names
+            readable_names = {
+                "N": "Nitrogen (N)",
+                "P": "Phosphorus (P)",
+                "K": "Potassium (K)",
+                "pH": "Soil pH",
+                "temperature": "Temperature",
+                "humidity": "Humidity",
+                "rainfall": "Rainfall",
+                "district_encoded": "District",
+                "NPK_total": "Total NPK",
+                "NP_ratio": "N/P Ratio",
+                "NK_ratio": "N/K Ratio",
+                "PK_ratio": "P/K Ratio",
+                "temp_humidity": "Temp-Humidity Index",
+                "rainfall_per_degree": "Rainfall Intensity",
+                "N_squared": "Nitrogen Effect",
+                "pH_deviation": "pH Deviation",
+                "moisture_index": "Moisture Index",
+                "nutrient_balance": "Nutrient Balance",
+            }
+
+            explanations = []
+            for i, col in enumerate(self.feature_cols):
+                if i < len(mean_abs):
+                    explanations.append({
+                        "feature": readable_names.get(col, col),
+                        "importance": round(float(mean_abs[i]), 4),
+                    })
+
+            explanations.sort(key=lambda x: x["importance"], reverse=True)
+            return explanations[:6]  # Top 6 contributing features
+
+        except Exception as e:
+            logger.warning(f"SHAP explanation error: {e}")
+            return []
 
     def predict(
         self,
@@ -251,9 +332,7 @@ class CropPredictor:
         top_k: int = 3
     ) -> List[Dict]:
         """
-        Predict top-k best crops for given conditions.
-
-        Returns list of dicts with crop name, confidence, and details.
+        Predict top-k best crops with confidence scores and SHAP explanations.
         """
 
         if self._demo_mode:
@@ -263,7 +342,6 @@ class CropPredictor:
         try:
             district_encoded = self.district_encoder.transform([district])[0]
         except ValueError:
-            # Unknown district - use 0 (first district alphabetically)
             district_encoded = 0
             logger.warning(f"Unknown district: {district}")
 
@@ -272,13 +350,17 @@ class CropPredictor:
             N, P, K, pH, temperature, humidity, rainfall, district_encoded
         )
 
-        # Scale (same scaler as training)
+        # Scale
         features_scaled = self.scaler.transform([features])
 
-        # Predict probabilities for all crops
-        # Use DataFrame with feature names to match training data (required by XGBoost 2.0+)
+        # Create DataFrame with feature names (required by XGBoost 2.0+)
         features_df = pd.DataFrame(features_scaled, columns=self.feature_cols)
+
+        # Predict probabilities
         probabilities = self.model.predict_proba(features_df)[0]
+
+        # Get SHAP explanations
+        shap_explanation = self._get_shap_explanation(features_df)
 
         # Get top-k crop indices
         top_indices = np.argsort(probabilities)[::-1][:top_k]
@@ -287,7 +369,6 @@ class CropPredictor:
         for idx in top_indices:
             crop_name = self.label_encoder.classes_[idx]
             confidence = float(probabilities[idx])
-
             crop_details = CROP_INFO.get(crop_name, {})
 
             results.append({
@@ -301,15 +382,13 @@ class CropPredictor:
                 "growth_stages": crop_details.get("growth_stages", []),
                 "tips": crop_details.get("tips", ""),
                 "image_url": crop_details.get("image_url", "/images/crops/default.jpg"),
+                "shap_explanation": shap_explanation,
             })
 
         return results
 
     def _demo_predict(self, district: str, top_k: int) -> List[Dict]:
-        """
-        Returns demo predictions when model is not trained yet.
-        This lets you test the frontend before training.
-        """
+        """Returns demo predictions when model is not trained yet."""
         demo_crops = ["Soybean", "Cotton", "Jowar"][:top_k]
         demo_confidences = [78.5, 65.2, 52.8][:top_k]
 
@@ -327,10 +406,34 @@ class CropPredictor:
                 "growth_stages": crop_details.get("growth_stages", []),
                 "tips": crop_details.get("tips", ""),
                 "image_url": crop_details.get("image_url", "/images/crops/default.jpg"),
+                "shap_explanation": [],
                 "demo_mode": True,
             })
 
         return results
+
+    def get_model_info(self) -> Dict:
+        """Return model metadata and SHAP analysis summary."""
+        if self._demo_mode:
+            return {"status": "demo_mode", "model_loaded": False}
+
+        info = {
+            "status": "loaded",
+            "model_loaded": True,
+            "model_name": self.metadata.get("model_name", "Unknown"),
+            "accuracy": self.metadata.get("accuracy_pct", "N/A"),
+            "version": self.metadata.get("version", "1.0.0"),
+            "methodology": self.metadata.get("methodology", "standard"),
+            "shap_available": self._shap_explainer is not None,
+        }
+
+        if self._shap_data:
+            info["shap_summary"] = {
+                "top_features": self._shap_data.get("feature_importance", [])[:5],
+                "attribution_stability": self._shap_data.get("top5_consistency", None),
+            }
+
+        return info
 
     @property
     def supported_districts(self) -> List[str]:

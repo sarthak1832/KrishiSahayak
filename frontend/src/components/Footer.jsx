@@ -12,7 +12,7 @@ export default function Footer() {
           AI Agricultural Advisory System for Maharashtra Farmers
         </p>
         <p className="text-xs text-krishi-600 mt-2">
-          🌾 शेतकरी समृद्ध तर महाराष्ट्र समृद्ध | Powered by AI + Gemini 1.5 Flash
+          🌾 शेतकरी समृद्ध तर महाराष्ट्र समृद्ध | Powered by AI + Gemini 2.5 Flash
         </p>
       </div>
     </footer>

@@ -31,10 +31,10 @@ fi
 
 # ── Kill any stale processes on our ports ────────────────────────
 for PORT in 8000 8080 5173; do
-  PID=$(lsof -ti :$PORT 2>/dev/null)
-  if [ -n "$PID" ]; then
-    echo "   Stopping old process on port $PORT (PID $PID)..."
-    kill "$PID" 2>/dev/null
+  PIDS=$(lsof -ti :$PORT 2>/dev/null)
+  if [ -n "$PIDS" ]; then
+    echo "   Stopping old process on port $PORT..."
+    echo "$PIDS" | xargs kill -9 2>/dev/null
     sleep 1
   fi
 done
@@ -84,19 +84,31 @@ if [ ! -d "venv" ]; then
 fi
 
 source venv/bin/activate
-GEMINI_API_KEY="$GEMINI_API_KEY" uvicorn app.main:app --port 8000 > "$LOG_DIR/ml.log" 2>&1 &
+GEMINI_API_KEY="$GEMINI_API_KEY" uvicorn app.main:app --host 0.0.0.0 --port 8000 > "$LOG_DIR/ml.log" 2>&1 &
 ML_PID=$!
 echo "   PID: $ML_PID"
 
 echo "   Waiting for ML Service..."
-for i in {1..20}; do
+ATTEMPT=0
+MAX_ATTEMPTS=30
+while [ $ATTEMPT -lt $MAX_ATTEMPTS ]; do
+  ATTEMPT=$((ATTEMPT + 1))
+
+  # Check if process is still alive
+  if ! kill -0 $ML_PID 2>/dev/null; then
+    echo "   ❌ ML Service process died. Check logs/ml.log"
+    tail -20 "$LOG_DIR/ml.log"
+    exit 1
+  fi
+
   if curl -s http://localhost:8000/health > /dev/null 2>&1; then
     echo "   ✅ ML Service ready!"
     break
   fi
-  if [ $i -eq 20 ]; then
-    echo "   ❌ ML Service failed to start. Check logs/ml.log"
-    tail -10 "$LOG_DIR/ml.log"
+
+  if [ $ATTEMPT -eq $MAX_ATTEMPTS ]; then
+    echo "   ❌ ML Service failed to start after 60s. Check logs/ml.log"
+    tail -20 "$LOG_DIR/ml.log"
     exit 1
   fi
   sleep 2
@@ -111,14 +123,25 @@ BACKEND_PID=$!
 echo "   PID: $BACKEND_PID"
 
 echo "   Waiting for Backend (takes ~30 seconds)..."
-for i in {1..40}; do
+ATTEMPT=0
+MAX_ATTEMPTS=40
+while [ $ATTEMPT -lt $MAX_ATTEMPTS ]; do
+  ATTEMPT=$((ATTEMPT + 1))
+
+  if ! kill -0 $BACKEND_PID 2>/dev/null; then
+    echo "   ❌ Backend process died. Check logs/backend.log"
+    tail -20 "$LOG_DIR/backend.log"
+    exit 1
+  fi
+
   if curl -s http://localhost:8080/api/health > /dev/null 2>&1; then
     echo "   ✅ Backend ready!"
     break
   fi
-  if [ $i -eq 40 ]; then
+
+  if [ $ATTEMPT -eq $MAX_ATTEMPTS ]; then
     echo "   ❌ Backend failed to start. Check logs/backend.log"
-    tail -15 "$LOG_DIR/backend.log"
+    tail -20 "$LOG_DIR/backend.log"
     exit 1
   fi
   sleep 3
@@ -138,7 +161,7 @@ npm run dev > "$LOG_DIR/frontend.log" 2>&1 &
 FRONTEND_PID=$!
 echo "   PID: $FRONTEND_PID"
 
-sleep 3
+sleep 5
 if ! lsof -i :5173 >/dev/null 2>&1; then
   echo "   ❌ Frontend failed to start. Check logs/frontend.log"
   exit 1

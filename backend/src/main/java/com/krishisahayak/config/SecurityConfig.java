@@ -37,6 +37,7 @@ public class SecurityConfig {
                     "/api/districts",
                     "/api/crops",
                     "/api/health",
+                    "/api/model-info",
                     "/actuator/health",
                     "/swagger-ui/**",
                     "/v3/api-docs/**"

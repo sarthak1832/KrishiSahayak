@@ -19,6 +19,10 @@ ml-service/**/__pycache__/
 # ── ML Models (regenerated via training) ──
 ml-service/saved_models/*.pkl
 ml-service/saved_models/metadata.json
+ml-service/saved_models/shap_analysis.json
+
+# ── Windows batch files (not supported) ──
+*.bat
 
 # ── Logs ──
 logs/
@@ -43,3 +47,13 @@ desktop.ini
 
 # ── PID files ──
 .pids
+
+# ── ChromaDB vector store (regenerated) ──
+ml-service/data/chroma_db/
+
+# ── Kafka local queue ──
+ml-service/data/local_queue.db
+ml-service/data/message_queue.db
+
+# ── Static uploads ──
+static/images/
